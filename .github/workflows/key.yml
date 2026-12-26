@@ -1,0 +1,14 @@
+name: Make signing key (run once)
+on: workflow_dispatch
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          KS_PASS: ${{ secrets.KS_PASS }}
+        run: keytool -genkeypair -keystore release.jks -alias skmh -keyalg RSA -keysize 2048 -validity 10000 -storepass:env KS_PASS -keypass:env KS_PASS -dname "CN=SKMH School, C=BD"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signing-key
+          path: release.jks
+          retention-days: 1
