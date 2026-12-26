@@ -1,0 +1,46 @@
+name: APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Build
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
+        run: |
+          flutter create --platforms=android --org bd.edu.rahs --project-name skmh_app app
+          cp main.dart app/lib/main.dart
+          cd app
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application android:allowBackup="false"|' $M
+          sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>\n    <application|' $M
+          sed -i 's|android:label="[^"]*"|android:label="RAHS"|' $M
+          printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n    }\n}\n' >> android/app/build.gradle.kts
+          cp ../google-services.json android/app/
+          sed -i '/id("com.android.application")/a\    id("com.google.gms.google-services") version "4.6.0" apply false' android/settings.gradle.kts
+          sed -i '/id("com.android.application")/a\    id("com.google.gms.google-services")' android/app/build.gradle.kts
+          flutter pub add http webview_flutter shared_preferences flutter_secure_storage url_launcher firebase_core firebase_messaging zego_uikit_prebuilt_call
+          if [ -f ../logo.png ]; then
+            cp ../logo.png logo.png
+            flutter pub add dev:flutter_launcher_icons
+            printf 'flutter_launcher_icons:\n  android: true\n  image_path: logo.png\n' > flutter_launcher_icons.yaml
+            dart run flutter_launcher_icons
+          fi
+          flutter build apk --release --no-shrink
+          if [ -f ../release.jks ]; then
+            $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner sign --ks ../release.jks --ks-pass env:KS_PASS build/app/outputs/flutter-apk/app-release.apk
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skmh-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
